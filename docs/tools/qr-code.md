@@ -10,8 +10,6 @@ CLI：`qr-code`
 
 ## 示例
 
-![二维码生成与图片预览](/images/qr-code.png)
-
 输入：
 
 ```text

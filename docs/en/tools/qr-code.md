@@ -10,8 +10,6 @@ To generate, enter text or a URL, select error correction and scale, then previe
 
 ## Example
 
-![QR code generation and image preview; screenshot shown in Chinese](/images/qr-code.png)
-
 Input:
 
 ```text

@@ -34,6 +34,4 @@
 
 [二维码](../tools/qr-code.md) 可从文字或网址生成 PNG，也能从图片识别文本。生成时保留四周静区，放进网页或印刷材料后应再次扫描确认。
 
-![从文档网址生成可导出的二维码](/images/qr-code.png)
-
 更多参数：[图片尺寸](../tools/image-resize.md) · [图片转换](../tools/image-convert.md) · [图片压缩](../tools/image-compress.md) · [图片信息](../tools/image-metadata.md) · [网站图标](../tools/favicon.md)

@@ -24,8 +24,6 @@ DevKit follows the system language by default. To choose English or Simplified C
 4. The result should be `aGVsbG8=`. Select **Copy** in the result panel to copy the full output.
 5. To restore the text, choose **Decode**, enter `aGVsbG8=`, and run again.
 
-![Base64 encoding hello as aGVsbG8=; screenshot shown in Chinese](/images/base64.png)
-
 After changing input or options, run again using the main toolbar button.
 
 ## Find your everyday tools

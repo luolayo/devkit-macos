@@ -14,8 +14,6 @@ const download = "https://github.com/luolayo/devkit-macos/releases/latest";
 const root = ref(null);
 const software = ref(null);
 const activeSection = ref("");
-const lightbox = ref(null);
-const selectedShot = ref(0);
 const activeFeature = ref(0);
 const featurePinned = ref(false);
 const featureScenes = computed(() => [
@@ -26,7 +24,17 @@ const featureScenes = computed(() => [
       "格式化、查询、对比、校验。八种操作，在同一个工作台完成。",
       "Format, query, compare, and validate. Eight operations in one workspace.",
     ),
-    image: "json-workspace.png",
+    pills: [
+      t("折叠树视图", "Tree Explorer"),
+      t("表格视图", "Table View"),
+      "JSONPath / Pointer",
+      "Schema · TypeScript",
+    ],
+    sample: `{
+  "service": "devkit",
+  "modes": ["format", "query", "diff", "schema", "ts"],
+  "treeView": { "nodes": 42, "copyPath": true }
+}`,
     link: "/guides/json.html",
     class: "scene-json",
   },
@@ -37,7 +45,11 @@ const featureScenes = computed(() => [
       "Base64、URL、Data URL。输入内容，转换，再带走结果。",
       "Base64, URL, Data URL. Enter your content, convert it, and take the result.",
     ),
-    image: "base64.png",
+    pills: ["Base64 / URL Safe", "WHATWG URL", "Data URL", t("字节对比", "Byte Delta")],
+    sample: `hello 世界 + &
+──────────────────────────
+aGVsbG8g5LiW55WMICsgJg==
+hello%20%E4%B8%96%E7%95%8C%20%2B%20%26`,
     link: "/tools/base64.html",
     class: "scene-encoding",
   },
@@ -48,7 +60,9 @@ const featureScenes = computed(() => [
       "调整尺寸、转换格式、生成二维码和网站图标。预览满意，再导出。",
       "Resize, convert, and create QR codes and favicons. Preview, then export.",
     ),
-    image: "qr-code.png",
+    pills: ["PNG / JPEG / HEIC", "SVG · SVGO", "QR Code", "Favicon .ico"],
+    sample: `1024×1024  →  favicon.ico · 16px · 32px · 180px · 512px
+PNG 420 KB →  JPEG 68 KB  (-84%)`,
     link: "/guides/images.html",
     class: "scene-images",
   },
@@ -87,26 +101,6 @@ async function tryTool(id) {
     behavior: immediate ? "auto" : "smooth",
   });
   software.value?.focusInput();
-}
-function galleryKey(event) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const next = {
-    ArrowLeft: selectedShot.value - 1,
-    ArrowRight: selectedShot.value + 1,
-    Home: 0,
-    End: featureScenes.value.length - 1,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  selectedShot.value = Math.max(
-    0,
-    Math.min(featureScenes.value.length - 1, next),
-  );
-}
-async function openScreenshot(index) {
-  selectedShot.value = index;
-  await nextTick();
-  lightbox.value.showModal();
 }
 
 onMounted(async () => {
@@ -399,7 +393,7 @@ onUnmounted(() => {
         <div class="feature-track">
           <article
             v-for="(scene, i) in featureScenes"
-            :key="scene.image"
+            :key="scene.name"
             class="feature-panel"
             :class="scene.class"
             :aria-hidden="
@@ -419,22 +413,23 @@ onUnmounted(() => {
               >
             </div>
             <div class="feature-visual">
-              <button
-                type="button"
-                class="feature-shot"
-                :aria-label="t('放大', 'Enlarge ') + scene.name"
-                @click="openScreenshot(i)"
-              >
-                <img
-                  :src="withBase(`/images/${scene.image}`)"
-                  :alt="scene.name"
-                  width="2560"
-                  height="1640"
-                  loading="lazy"
-                  @load="refreshScroll?.()"
-                />
-                <span class="image-expand" aria-hidden="true">+</span>
-              </button>
+              <div class="feature-shot feature-preview-card">
+                <div class="feature-preview-header">
+                  <span class="feature-preview-dot" />
+                  <span class="feature-preview-dot" />
+                  <span class="feature-preview-dot" />
+                  <span class="feature-preview-title">{{ scene.name }}</span>
+                </div>
+                <div class="feature-preview-pills">
+                  <span
+                    v-for="pill in scene.pills"
+                    :key="pill"
+                    class="feature-preview-pill"
+                    >{{ pill }}</span
+                  >
+                </div>
+                <pre class="feature-preview-code"><code>{{ scene.sample }}</code></pre>
+              </div>
             </div>
           </article>
         </div>
@@ -455,54 +450,6 @@ onUnmounted(() => {
           </button>
         </nav>
       </div>
-      <dialog
-        ref="lightbox"
-        class="screenshot-dialog"
-        :aria-label="featureScenes[selectedShot].name"
-        @keydown="galleryKey"
-        @click="
-          (event) => {
-            if (event.target === lightbox) lightbox.close();
-          }
-        "
-      >
-        <div class="preview-toolbar">
-          <span>{{ featureScenes[selectedShot].name }}</span>
-          <div class="preview-navigation">
-            <button
-              type="button"
-              :disabled="selectedShot === 0"
-              :aria-label="t('上一张截图', 'Previous screenshot')"
-              @click="selectedShot--"
-            >
-              ‹
-            </button>
-            <span>{{ selectedShot + 1 }} / {{ featureScenes.length }}</span>
-            <button
-              type="button"
-              :disabled="selectedShot === featureScenes.length - 1"
-              :aria-label="t('下一张截图', 'Next screenshot')"
-              @click="selectedShot++"
-            >
-              ›
-            </button>
-          </div>
-          <button
-            type="button"
-            class="close-preview"
-            :aria-label="t('关闭截图', 'Close screenshot')"
-            @click="lightbox.close()"
-          >
-            ×
-          </button>
-        </div>
-        <img
-          :src="withBase(`/images/${featureScenes[selectedShot].image}`)"
-          :alt="featureScenes[selectedShot].name"
-          width="2560"
-          height="1640"
-        />
-      </dialog>
     </section>
 
     <section id="tools" class="tools-section">

@@ -27,8 +27,6 @@ This guide uses English names. App screenshots currently show the Chinese interf
 
 Open **Settings → General** to choose light, dark, or system appearance, adjust the editor font size, and set line wrapping.
 
-![Appearance, font size, and line wrapping in General settings; screenshot shown in Chinese](/images/general-settings.png)
-
 The theme applies to the main window, Settings, and separate windows. Choosing the system setting immediately restores the current macOS appearance. Liquid Glass follows system appearance and accessibility settings; Reduce Transparency uses an opaque background.
 
 Long lines scroll horizontally when wrapping is off. For more editing space, switch to the full input or result panel, or open a separate window.

@@ -2,8 +2,6 @@
 
 The workspace contains a sidebar, toolbar, input, and results. Each tool uses text editors, date/number forms, file pickers, or a dedicated network interface.
 
-![JSON input and results side by side; screenshot shown in Chinese](/images/json-workspace.png)
-
 ## Input, options, and execution
 
 Use the sample, paste, or import actions to enter content, then adjust the options above the input area.

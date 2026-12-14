@@ -1,21 +1,12 @@
-# DevKit 项目上下文
+# DevKit 项目文档
 
-这里保存供编码代理按需读取的项目知识。根目录 [AGENTS.md](../../AGENTS.md) 是共用约定，Claude Code 通过 [.claude/CLAUDE.md](../../.claude/CLAUDE.md) 导入它。只阅读当前任务相关主题，不将所有文档一次性载入。
+开发约束与项目知识集中维护在本目录。根目录 [AGENTS.md](../../AGENTS.md) 定义统一工程与发布约定，Claude Code 通过 [.claude/CLAUDE.md](../../.claude/CLAUDE.md) 导入。
 
-| 任务 | 参考 |
-| --- | --- |
-| 理解产品目标 | [产品要求](product-requirements.md) |
-| 查找工具与能力边界 | [工具目录](tool-catalog.md)、[实现范围](implementation-status.md) |
-| 修改模块、会话、执行服务 | [架构](architecture.md)、[模块规范](module-specification.md) |
-| 构建、依赖、签名与发布 | [开发维护](development.md) |
-| 页面、控件、编辑器和多窗口 | [交互约束](interaction-design.md)、[视觉约束](visual-design.md)、[行为参考](user-guide.md) |
-| 文件、网络、剪贴板与敏感数据 | [数据与权限](data-and-permissions.md) |
-| 多语言与翻译贡献 | [翻译规范](localization.md) |
-| 官网、双语教程和首页交互 | [文档站维护](documentation-site.md) |
-| 系统动作与命令 | [Spotlight](spotlight-design.md) |
-| CLI、参数发现与 AI Skill | [架构](architecture.md)、[CLI 使用教程](../../docs/cli-and-ai.md) |
-| 验证改动与性能目标 | [测试要求](acceptance-plan.md) |
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 架构与接口 | [architecture.md](architecture.md) | 目录职责、依赖方向、会话与 Worker 执行边界、CLI 与 Spotlight 契约 |
+| 界面与性能规范 | [ui-design.md](ui-design.md) | 原生无框工作台视觉系统、直接操纵规范、滚动性能与无障碍要求 |
+| 工具参考 | [tool-reference.md](tool-reference.md) | 9 类、48 个注册工具的 ID、源码位置与能力边界 |
+| 开发、多语言与发布 | [development.md](development.md) | Xcode 构建与签名、本地化流程、文档站与完整测试命令 |
 
-文档描述当前状态、约束和未解决事项。修改时直接更新对应主题，不追加日期标题、工作日记、验收流水、提交清单或本机日志。历史由 Git 保存；临时证据留在已忽略目录或仓库外。
-
-根目录 [README](../../README.md) 面向项目访问者；[docs](../../docs/README.md) 用于面向用户的网页教程。开发内部资料集中维护在本目录，不复制到两个代理目录。
+面向用户的说明位于 [README.md](../../README.md) 与 [docs/README.md](../../docs/README.md)。文档仅描述当前架构与接口契约，不包含日期、版本号或调试记录。

@@ -34,6 +34,4 @@ Load a square source image in Favicon to generate multiple PNG sizes and an ICO.
 
 [QR Code](../tools/qr-code.md) generates a PNG from text or a URL, or recognizes text in an image. Preserve the quiet zone around generated codes. Scan again after placing them on a page or in printed material.
 
-![A QR code generated from a documentation URL; screenshot shown in Chinese](/images/qr-code.png)
-
 More options: [Image Resize](../tools/image-resize.md) · [Image Converter](../tools/image-convert.md) · [Image Compression](../tools/image-compress.md) · [Image Metadata](../tools/image-metadata.md) · [Favicon](../tools/favicon.md)

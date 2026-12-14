@@ -8,8 +8,6 @@ CLI: `base64`
 
 Choose Encode or Decode and the appropriate URL-safe setting. When encoding, choose whether to keep padding, enter your text, and run the tool.
 
-![Base64 encoding result](/images/base64.png)
-
 ## Example
 
 Input:

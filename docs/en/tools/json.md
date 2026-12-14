@@ -8,8 +8,6 @@ CLI: `json`
 
 Choose an operation from the toolbar. Queries require a syntax and path; structural comparison and Schema validation require a second input. Type generation lets you name the root type.
 
-![JSON workspace](/images/json-workspace.png)
-
 See the [JSON task guide](../guides/json.md) for all eight operations.
 
 ## Example

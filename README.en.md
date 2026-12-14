@@ -6,10 +6,6 @@ A macOS toolbox for web developers, with tools for encoding, JSON, text, dates, 
 
 [Download](https://github.com/luolayo/devkit-macos/releases/latest) · [Documentation](https://luolayo.github.io/devkit-macos/en/)
 
-![DevKit JSON workspace](docs/public/images/json-workspace.png)
-
-The screenshot shows the Chinese interface; the app also supports English.
-
 ## Installation
 
 Requires macOS 26 or later. A universal package supports Apple Silicon and Intel.
@@ -54,12 +50,12 @@ DEVKIT_LANGUAGE=zh-Hans swift test
 
 Run tests with `DEVKIT_LANGUAGE=zh-Hans` because the test suite includes assertions against Chinese output.
 
-[Development guide (Chinese)](.codex/docs/development.md) · [Architecture (Chinese)](.codex/docs/architecture.md) · [Repository conventions (Chinese)](AGENTS.md)
+[Development guide](.codex/docs/development.md) · [Architecture](.codex/docs/architecture.md) · [UI Design](.codex/docs/ui-design.md) · [Tool Reference](.codex/docs/tool-reference.md) · [Repository conventions](AGENTS.md)
 
 ## Translation contributions
 
 The app supports English and Simplified Chinese and follows the system language by default. Changing language in Settings updates the interface and menus immediately while retaining current input and results.
 
-Code and source messages use English. To add a language, translate the English JSON catalog; you do not need to understand Chinese or modify business logic. See [Localization and translation contributions](.codex/docs/localization.md).
+Code and source messages use English. To add a language, translate the English JSON catalog; you do not need to understand Chinese or modify business logic. See [Development guide](.codex/docs/development.md).
 
-The documentation also supports [English](https://luolayo.github.io/devkit-macos/en/) and [Simplified Chinese](https://luolayo.github.io/devkit-macos/). Use the language menu to switch the current article. Documentation screenshots currently show the Chinese interface.
+The documentation also supports [English](https://luolayo.github.io/devkit-macos/en/) and [Simplified Chinese](https://luolayo.github.io/devkit-macos/). Use the language menu to switch the current article.

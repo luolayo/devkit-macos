@@ -4,8 +4,6 @@ Use the `devkit` command to discover tools, process files, and integrate with AI
 
 ## Installation
 
-![CLI and AI skill installation settings; screenshot shown in Chinese](/images/cli-settings.png)
-
 1. Open **Settings → CLI & AI** in DevKit and install the CLI.
 2. Open a new terminal to use `devkit`. Existing terminals need to be reopened to load the new configuration.
 3. Install the Codex or Claude Code skill if needed, then start a new AI session to use the `devkit` skill.

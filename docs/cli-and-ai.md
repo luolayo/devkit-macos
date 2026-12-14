@@ -4,8 +4,6 @@
 
 ## 安装
 
-![CLI 与 AI 技能安装设置](/images/cli-settings.png)
-
 1. 打开 DevKit「设置 → CLI 与 AI」，点击「安装 CLI」。
 2. 安装完成后新开终端，直接使用 `devkit`。已有终端需要重开以读取新配置。
 3. 按需点击 Codex 或 Claude Code 的「安装技能」，重新打开 AI 会话后使用 `devkit` 技能。

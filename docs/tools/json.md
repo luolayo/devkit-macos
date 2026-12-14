@@ -8,8 +8,6 @@ CLI：`json`
 
 通过顶部功能菜单选择操作。路径查询需要填写语法和路径；结构对比与 Schema 校验需要第二份输入；类型生成可以指定根类型名称。
 
-![JSON 工作台](/images/json-workspace.png)
-
 八种操作的完整步骤见 [JSON 任务指南](../guides/json.md)。
 
 ## 示例

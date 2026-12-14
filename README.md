@@ -6,8 +6,6 @@
 
 [下载](https://github.com/luolayo/devkit-macos/releases/latest) · [使用手册](https://luolayo.github.io/devkit-macos/)
 
-![DevKit JSON 工作台](docs/public/images/json-workspace.png)
-
 ## 安装
 
 支持 macOS 26 及以上，提供 Apple Silicon 和 Intel 通用包。
@@ -52,10 +50,10 @@ DEVKIT_LANGUAGE=zh-Hans swift test
 
 测试包含对中文输出的断言，因此运行时需指定 `DEVKIT_LANGUAGE=zh-Hans`。
 
-[开发指南](.codex/docs/development.md) · [项目结构](.codex/docs/architecture.md) · [贡献约定](AGENTS.md)
+[开发指南](.codex/docs/development.md) · [项目结构](.codex/docs/architecture.md) · [界面规范](.codex/docs/ui-design.md) · [工具清单](.codex/docs/tool-reference.md) · [贡献约定](AGENTS.md)
 
 ## 翻译贡献
 
-目前支持简体中文和英文，默认跟随系统语言；在设置中更改后，界面与菜单即时更新，保留当前输入和结果。代码和源文案统一使用英文，新增语言只需参考英文提供翻译 JSON，无需理解中文或修改业务代码；步骤见[多语言与翻译贡献](.codex/docs/localization.md)。
+目前支持简体中文和英文，默认跟随系统语言；在设置中更改后，界面与菜单即时更新，保留当前输入和结果。代码和源文案统一使用英文，新增语言只需参考英文提供翻译 JSON，无需理解中文或修改业务代码；步骤见[开发指南](.codex/docs/development.md)。
 
-使用手册也提供[简体中文](https://luolayo.github.io/devkit-macos/)和[英文](https://luolayo.github.io/devkit-macos/en/)版本，可通过语言菜单切换当前文章。文档截图目前展示中文界面。
+使用手册也提供[简体中文](https://luolayo.github.io/devkit-macos/)和[英文](https://luolayo.github.io/devkit-macos/en/)版本，可通过语言菜单切换当前文章。

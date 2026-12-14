@@ -2,8 +2,6 @@
 
 All eight operations live in JSON Workspace. Switch operations from the toolbar; the source JSON stays in place. Structural comparison and Schema validation have separate second inputs.
 
-![JSON formatting and collapsible preview; screenshot shown in Chinese](/images/json-workspace.png)
-
 ## Format and minify
 
 Enter `{"name":"DevKit","users":[{"id":1,"name":"Ada"}]}`, choose Format, and run. The result defaults to a collapsible view. Use triangles to expand or collapse objects and arrays. Array labels show element counts; these preview labels are not included when copying or exporting JSON.
