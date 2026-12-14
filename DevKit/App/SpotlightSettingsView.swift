@@ -40,7 +40,7 @@ struct SpotlightSettingsView: View {
                   .font(.system(size: 11))
                   .foregroundStyle(store.preferences.allows(tool.id) ? AnyShapeStyle(Color.green) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
                   .accessibilityLabel(store.preferences.allows(tool.id) ? L10n.tr("Enabled") : L10n.tr("Disabled"))
-              }.tag(tool.id).padding(.vertical, 6)
+              }.tag(tool.id).padding(.vertical, 3)
             }
           }.listStyle(.sidebar)
         }.frame(width: 214)

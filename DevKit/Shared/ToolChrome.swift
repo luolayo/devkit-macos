@@ -13,7 +13,9 @@ struct ToolPrimaryControl<T: ToolModule>: View {
   @Bindable var session: ToolSession<T>
   var inToolbar = true
   @ViewBuilder var body: some View {
-    if let field = primaryToolField(T.self), case .choice(let choices) = field.kind {
+    if inToolbar && ["json", "code-format", "code-minify", "text-case", "text-lines"].contains(T.metadata.id) {
+      EmptyView()
+    } else if let field = primaryToolField(T.self), case .choice(let choices) = field.kind {
       let binding = Binding(get: { field.read(session.options) }, set: { field.write(&session.options, $0) })
       if choices.count <= 3 {
         WorkspaceSegments(items: choices.map { (ToolOptionLabels.title($0), $0) }, selection: binding,

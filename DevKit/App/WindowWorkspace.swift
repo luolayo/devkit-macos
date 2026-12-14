@@ -55,7 +55,7 @@ import SwiftUI
     })
   private(set) var navigation = WorkspaceNavigation()
   private var sessions: [UUID: ToolTab] = [:]
-  init() { open("base64") }
+  init() {}
   var tabs: [ToolTab] { navigation.tabs.compactMap { sessions[$0.id] } }
   var active: ToolTab? { navigation.selectedID.flatMap { sessions[$0] } }
   func open(_ toolID: String, newInstance: Bool = false) {

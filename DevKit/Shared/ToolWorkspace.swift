@@ -27,6 +27,8 @@ struct ToolWorkspace<T: ToolModule>: View {
   @Environment(\.workspaceActive) private var workspaceActive
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage(FavoriteTools.key) private var favorites = FavoriteTools.defaults
+  @State private var copyToastVisible = false
+  @State private var copyToastTask: Task<Void, Never>?
   private var form: ToolPresentation { session.presentation }
   private var paired: Bool { session.inputStyle == .pair && !session.metadata.network }
   private var mode: WorkspaceLayoutMode { session.layoutPolicy.mode(width: availableWidth) }
@@ -81,29 +83,147 @@ struct ToolWorkspace<T: ToolModule>: View {
     if mode == .split { return paired ? (focusedPane == .output ? [.output] : [.input, .secondary]) : [.input, .output] }
     return [focusedPane]
   }
+  private var initialSplitFraction: CGFloat {
+    switch form.control {
+    case .color: 0.44
+    case .date, .timestamp, .file, .image, .field, .pairs, .template: 0.46
+    default: session.metadata.id == "cron" ? 0.46 : 0.5
+    }
+  }
+  private var paneSymbols: [WorkspacePane: String] {
+    var result: [WorkspacePane: String] = [
+      .input: form.isImage ? "photo" : session.inputStyle == .file ? "doc" : form.isForm ? "slider.horizontal.3" : "square.and.pencil",
+      .secondary: "doc.on.doc",
+      .output: form.isImage ? "photo.on.rectangle" : "doc.text",
+    ]
+    if session.metadata.id == "color" || session.metadata.id == "contrast" {
+      result[.input] = "paintpalette"
+    } else if ["timestamp", "date-time", "cron"].contains(session.metadata.id) {
+      result[.input] = "clock"
+    }
+    return result
+  }
+  private var itemCount: Int? {
+    guard session.error == nil, let output = session.output, !output.rows.isEmpty else { return nil }
+    return output.rows.count
+  }
+  private var hasDedicatedBar: Bool {
+    [
+      "json", "jwt", "hash", "hmac", "regex", "text-replace",
+      "text-case", "text-lines", "text-diff", "base64", "url-codec",
+      "code-format", "code-minify", "curl-convert", "cookie",
+    ].contains(session.metadata.id)
+  }
+  private var showsGenericParameterBar: Bool {
+    !hasDedicatedBar
+      && !(session.metadata.id == "qr-code" && session.operation != "scan")
+      && session.usesWorkspaceParameters
+      && !session.workspaceParameterPlan.fieldIDs.isEmpty
+  }
+  @ViewBuilder private var dedicatedWorkbenchBar: some View {
+    switch session.metadata.id {
+    case "json": JsonModeStrip(session: session)
+    case "jwt": JwtWorkbenchBar(session: session)
+    case "hash", "hmac": CryptoWorkbenchBar(session: session)
+    case "regex": RegexCommandBar(session: session)
+    case "text-replace": FindReplaceBar(session: session)
+    case "text-case": TextCaseStyleBar(session: session)
+    case "text-lines": TextLinesBar(session: session)
+    case "text-diff": TextDiffToolbar(session: session)
+    case "base64", "url-codec": CodecCommandBar(session: session)
+    case "code-format", "code-minify": CodeLanguageBar(session: session)
+    case "curl-convert", "cookie": CurlAndCookieBar(session: session)
+    default: EmptyView()
+    }
+  }
   var body: some View {
     GeometryReader { bounds in
-      VStack(spacing: 10) {
-        if detachedPane != nil {
-          HStack {
-            ToolPrimaryControl(session: session, inToolbar: false)
-            Spacer()
-            Button(session.bridge.running ? L10n.tr("Cancel") : form.action) { session.run() }.buttonStyle(.borderedProminent)
+      Group {
+        if detachedPane == nil && session.metadata.id == "json" {
+          JsonStudioWorkspaceView(
+            session: session,
+            resultStatus: resultStatus,
+            resultUsesEditor: resultUsesEditor,
+            editingBegan: { focusedPane = .input },
+            inputEditorState: viewState.inputEditor,
+            secondaryEditorState: viewState.secondaryEditor,
+            fontSize: fontSize,
+            focusedPane: $viewState.focusedPane,
+            display: $viewState.display
+          ) {
+            if let output = session.output { resultActions(output) }
+            else { Button {} label: { Label(L10n.tr("Copy"), systemImage: "doc.on.doc") }.disabled(true) }
+          } outputBody: {
+            if let output = session.output { resultBody(output) }
           }
-          workspaceTools
-        }
-        if session.usesWorkspaceParameters && !session.workspaceParameterPlan.fieldIDs.isEmpty {
-          WorkspaceParameterBar(session: session, availableWidth: max(0, bounds.size.width - WorkspaceMetrics.inset * 2)).transition(.opacity)
-        }
-        WorkspacePaneDeck(roles: roles, visible: visible,
-          titles: [.input: form.inputTitle, .secondary: form.secondaryTitle, .output: form.outputTitle], formats: formats, actions: paneActions) { role in
-          switch role {
-          case .input: ScenarioInput(session: session, editingBegan: { focusedPane = .input }, editorState: viewState.inputEditor)
-          case .secondary: secondaryInput
-          case .output: resultPane
+        } else {
+          VStack(spacing: WorkspaceMetrics.paneGap) {
+            if detachedPane != nil {
+              HStack(spacing: 12) {
+                ToolPrimaryControl(session: session, inToolbar: false)
+                Spacer()
+                workspaceTools
+                Button(session.bridge.running ? L10n.tr("Cancel") : form.action) { session.run() }.buttonStyle(.borderedProminent)
+              }
+              .padding(.horizontal, 14).padding(.vertical, 8)
+              .flushWorkbenchRibbon()
+            } else if form.control != .generator && session.metadata.id != "http-client" {
+              if hasDedicatedBar {
+                dedicatedWorkbenchBar
+              } else if showsGenericParameterBar {
+                WorkspaceParameterBar(session: session, availableWidth: max(0, bounds.size.width - WorkspaceMetrics.inset * 2))
+              }
+            }
+
+            if detachedPane == nil && form.control == .generator {
+              GeneratorWorkspaceView(
+                session: session,
+                resultStatus: resultStatus,
+                resultUsesEditor: resultUsesEditor,
+                itemCount: itemCount,
+                outputCharacterCount: session.output?.text.count ?? 0
+              ) {
+                if let output = session.output { resultActions(output) }
+                else { Button {} label: { Label(L10n.tr("Copy"), systemImage: "doc.on.doc") }.disabled(true) }
+              } outputBody: {
+                if let output = session.output { resultBody(output) }
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .layoutPriority(1)
+            } else if detachedPane == nil && session.metadata.id == "http-client" {
+              HttpClientWorkspaceView(
+                session: session,
+                resultStatus: resultStatus,
+                resultUsesEditor: resultUsesEditor,
+                outputCharacterCount: session.output?.text.count ?? 0,
+                editingBegan: { focusedPane = .input },
+                editorState: viewState.secondaryEditor
+              ) {
+                if let output = session.output { resultActions(output) }
+                else { Button {} label: { Label(L10n.tr("Copy"), systemImage: "doc.on.doc") }.disabled(true) }
+              } outputBody: {
+                if let output = session.output { resultBody(output) }
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .layoutPriority(1)
+            } else {
+              WorkspacePaneDeck(
+                roles: roles, visible: visible,
+                titles: [.input: form.inputTitle, .secondary: form.secondaryTitle, .output: form.outputTitle],
+                symbols: paneSymbols, formats: formats, initialFraction: initialSplitFraction,
+                actions: paneActions
+              ) { role in
+                switch role {
+                case .input: ScenarioInput(session: session, editingBegan: { focusedPane = .input }, editorState: viewState.inputEditor)
+                case .secondary: secondaryInput
+                case .output: resultPane
+                }
+              }.frame(maxWidth: .infinity, maxHeight: .infinity).layoutPriority(1)
+            }
           }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).layoutPriority(1)
-      }.padding(WorkspaceMetrics.inset)
+        }
+      }
+        .padding(WorkspaceMetrics.inset)
         .animation(WorkspaceMotion.layout(reduceMotion: reduceMotion), value: session.workspaceParameterPlan.fieldIDs)
         .onChange(of: bounds.size.width, initial: true) { _, width in
           let next = max(0, width - WorkspaceMetrics.inset * 2)
@@ -111,13 +231,27 @@ struct ToolWorkspace<T: ToolModule>: View {
           if detachedPane == nil && session.bridge.workspaceWidth != next { session.bridge.workspaceWidth = next }
         }
     }.background(Color(nsColor: .workspaceBase))
+      .overlay(alignment: .bottom) {
+        if copyToastVisible {
+          StudioCopyToast(message: L10n.tr("Copied to Clipboard"))
+            .padding(.bottom, 18)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .allowsHitTesting(false)
+        }
+      }
+      .onChange(of: session.copied) { _, copied in
+        if copied { showCopyToast() }
+      }
+      .onDisappear { copyToastTask?.cancel() }
       .toolbar {
         // In the main window, view switching joins the window toolbar instead of
         // stacking a second control row above the editors.
         if workspaceActive && detachedPane == nil {
           // Separate items in declaration order: view controls, then the favourite,
           // then the primary action as its own prominent glass item at the far end.
-          ToolbarItem(placement: .primaryAction) { paneSwitch }
+          if form.control != .generator && !["http-client", "json"].contains(session.metadata.id) {
+            ToolbarItem(placement: .primaryAction) { paneSwitch }
+          }
           ToolbarItem(placement: .primaryAction) { windowMenu }
           ToolbarSpacer(.fixed, placement: .primaryAction)
           ToolbarItem(placement: .primaryAction) { favoriteButton }
@@ -157,11 +291,12 @@ struct ToolWorkspace<T: ToolModule>: View {
   }
   /// Shown inside detached windows, which have no shared window toolbar.
   private var workspaceTools: some View {
-    HStack(spacing: 12) {
-      Text(detachedPane?.title ?? L10n.tr("Workspace"))
-      Spacer(minLength: 4)
-      windowMenu.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.bordered).fixedSize()
-    }.font(.system(size: 12)).controlSize(.small).frame(height: 30)
+    windowMenu
+      .labelStyle(.iconOnly)
+      .menuStyle(.button)
+      .buttonStyle(.bordered)
+      .controlSize(.small)
+      .fixedSize()
   }
   private var favoriteButton: some View {
     let favorite = FavoriteTools.ids(favorites).contains(session.metadata.id)
@@ -216,8 +351,9 @@ struct ToolWorkspace<T: ToolModule>: View {
       } label: { Label(L10n.tr("Paste"), systemImage: "doc.on.clipboard") }.help(L10n.tr("Paste Text"))
       Button { session.chooseFile(secondary: true) } label: { Label(L10n.tr("Import…"), systemImage: "square.and.arrow.down") }
         .help(L10n.tr("Import from File"))
+      ToolPaneDivider()
       Button { session.input.secondary = "" } label: { Label(L10n.tr("Clear \(form.secondaryTitle)"), systemImage: "trash") }
-        .labelStyle(.iconOnly).help(L10n.tr("Clear \(form.secondaryTitle)"))
+        .labelStyle(.iconOnly).buttonStyle(PaneHeaderButtonStyle(destructive: true)).help(L10n.tr("Clear \(form.secondaryTitle)"))
     }
   }
   private var secondaryInput: some View {
@@ -233,44 +369,46 @@ struct ToolWorkspace<T: ToolModule>: View {
     }
   }
   private var resultPane: some View {
-    VStack(spacing: 0) {
+    let preview: AnyView? = (session.output == nil && !session.bridge.running) ? livePreviewContent : nil
+    return VStack(spacing: 0) {
       if let error = session.error {
         ResultReportView(report: ResultReport("failure", L10n.tr("Could Not Complete Processing"), error))
         WorkspaceEmptyState(title: L10n.tr("Correct the input and run again"), detail: L10n.tr("Your input has been preserved."), symbol: "square.and.pencil", tint: .secondary) { EmptyView() }
       } else if let output = session.output {
-        if !session.current {
-          Text(L10n.tr("The previous result is shown below. The current input has not finished processing.")).font(.caption).foregroundStyle(.orange)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-        }
+        if !session.current { StaleResultBanner() }
         if let report = output.report { ResultReportView(report: report) }
         resultBody(output).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         if let note = output.note {
           Text(note).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
+            .overlay(alignment: .top) { Divider().opacity(0.45) }
         }
 
+      } else if let preview {
+        preview
       } else {
         WorkspaceEmptyState(title: session.bridge.running ? L10n.tr("Processing Input") : L10n.tr("Results Will Appear Here"),
           detail: session.bridge.running ? L10n.tr("Click Cancel at the top to stop processing.") : L10n.tr("When the input is ready, click “\(form.action)” at the top"),
-          symbol: session.error != nil ? "exclamationmark.circle" : form.isImage || session.metadata.id == "qr-code" ? "photo" : "arrow.right",
-          tint: session.error == nil ? .purple : .red) {
+          symbol: session.error != nil ? "exclamationmark.circle" : form.isImage || session.metadata.id == "qr-code" ? "photo" : session.metadata.symbol,
+          tint: session.error == nil ? session.metadata.category.tint : .red) {
           EmptyView()
         }
       }
       if !resultUsesEditor {
-        HStack(spacing: 8) {
-          PaneStatusLabel(status: resultStatus)
-          Spacer(minLength: 8)
+        PaneFooterBar {
+          if preview != nil {
+            Label(L10n.tr("Live Preview"), systemImage: "bolt.fill").foregroundStyle(session.metadata.category.tint)
+          } else {
+            PaneStatusLabel(status: resultStatus)
+          }
+        } trailing: {
           if session.error == nil, let output = session.output, !output.text.isEmpty {
             if display == "preview", session.imageArtifact != nil,
               output.artifacts.indices.contains(selectedArtifact) {
               Text(ByteCountFormatter.string(fromByteCount: Int64(output.artifacts[selectedArtifact].data.count), countStyle: .file)).monospacedDigit()
             } else { Text(L10n.tr("Characters: \(output.text.count)")).monospacedDigit() }
           }
-        }.font(.system(size: 10)).foregroundStyle(.secondary)
-          .padding(.horizontal, 16).frame(height: 28)
-          .background(.primary.opacity(0.025))
-          .overlay(alignment: .top) { Divider().opacity(0.5) }
+        }
       }
     }.id(session.completedRun)
   }
@@ -281,6 +419,10 @@ struct ToolWorkspace<T: ToolModule>: View {
     if display == "files" && session.binaryArtifact != nil { return false }
     if display == "preview" && (output.html != nil || session.imageArtifact != nil) { return false }
     if display == "rows" && !output.rows.isEmpty { return false }
+    if display == "text", ["hash", "hmac"].contains(session.metadata.id), !output.text.isEmpty,
+      !output.text.contains("\n"), output.text.count <= 256 {
+      return false
+    }
     return session.metadata.id != "text-diff"
   }
   private func resultViews(_ output: ToolOutput) -> [(String, String, String)] {
@@ -319,7 +461,7 @@ struct ToolWorkspace<T: ToolModule>: View {
         Button { session.copyResult() } label: {
           Label(session.copied ? L10n.tr("Copied") : session.imageArtifact != nil ? L10n.tr("Copy Image") : L10n.tr("Copy"),
             systemImage: session.copied ? "checkmark" : "doc.on.doc").contentTransition(.symbolEffect(.replace))
-        }.buttonStyle(.bordered).tint(.blue)
+        }.buttonStyle(PaneHeaderButtonStyle(highlighted: session.copied))
           .help(session.imageArtifact != nil ? L10n.tr("Copy Image") : L10n.tr("Copy Full Result ⌘⇧C")).disabled(!session.current)
       }
       if output.artifacts.isEmpty {
@@ -352,77 +494,225 @@ struct ToolWorkspace<T: ToolModule>: View {
         Button { session.save(artifact) } label: { Label(L10n.tr("Save File…"), systemImage: "square.and.arrow.down") }
           .buttonStyle(.borderedProminent).controlSize(.large).disabled(!session.current)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
-    } else if display == "preview", let html = output.html { SafePreview(html: html, toolID: session.metadata.id) }
-    else if display == "preview", session.imageArtifact != nil {
-      VStack(spacing: 10) {
-        if output.artifacts.count > 1 {
-          Picker(L10n.tr("Preview File"), selection: $viewState.selectedArtifact) {
-            ForEach(output.artifacts.indices, id: \.self) { index in Text(output.artifacts[index].name).tag(index) }
-          }.padding(12)
-        }
-        if output.artifacts.indices.contains(selectedArtifact) {
-          if output.report == nil {
-            Text(output.text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-              .padding(.horizontal, 16).padding(.top, 8)
-          }
-          let artifact = output.artifacts[selectedArtifact]
-          Text(artifact.name + " · " + ByteCountFormatter.string(fromByteCount: Int64(artifact.data.count), countStyle: .file))
-            .font(.caption).foregroundStyle(.secondary)
-          RasterImagePreview(data: artifact.data, pixelated: session.metadata.id == "qr-code")
-            .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else { Text(L10n.tr("Save this file using the export menu")).foregroundStyle(.secondary) }
+    } else if display == "preview", let html = output.html {
+      if session.metadata.id == "svg" {
+        SvgPreviewContainer(html: html, toolID: session.metadata.id)
+      } else {
+        SafePreview(html: html, toolID: session.metadata.id)
       }
+    } else if display == "preview", session.imageArtifact != nil {
+      MediaResultPreview(session: session, output: output, selectedArtifact: $viewState.selectedArtifact)
     } else if display == "rows", output.rows.isEmpty, output.report != nil {
       if let html = output.html { SafePreview(html: html, toolID: session.metadata.id) }
       else {
         CodeEditor(text: .constant(output.text), editable: false, label: L10n.tr("Validation Details"), language: outputLanguage, status: resultStatus, state: viewState.outputEditor, contentID: session.completedRun)
       }
     } else if display == "rows", !output.rows.isEmpty {
-      ScrollView {
-        LazyVStack(spacing: 0) {
-          ForEach(Array(output.rows.enumerated()), id: \.offset) { _, row in
-            HStack(alignment: .top, spacing: 16) {
-              Text(row.label).font(.system(.body, design: .monospaced))
-                .foregroundStyle(rowTint(row, report: output.report))
-                .frame(minWidth: 70, alignment: .leading)
-              HighlightedText(text: row.value.isEmpty ? L10n.tr("(Empty value)") : output.report != nil && row.value.count > 1200
-                ? String(row.value.prefix(1200)) + L10n.tr("\n…(Copy or export for the full content)") : row.value,
-                language: output.report == nil ? .automatic : .plain, fontSize: fontSize)
-                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-              Button { if Clipboard.copy(row.value) { session.statusMessage = "Copied" } } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                .disabled(!session.current).accessibilityLabel(L10n.tr("Copy ") + row.label)
-            }.padding(14)
-              .background(output.report == nil ? Color.clear : rowTint(row, report: output.report).opacity(0.045))
-            Divider()
-          }
+      switch session.metadata.id {
+      case "text-stats":
+        TextStatsDashboardView(rows: output.rows, sourceText: session.input.text, isCurrent: session.current) {
+          session.statusMessage = "Copied"
+        }
+      case "jwt":
+        JwtDecodedResultView(rows: output.rows, fontSize: fontSize, isCurrent: session.current) {
+          session.statusMessage = "Copied"
+        }
+      case "pem-certificate":
+        CertificateResultView(rows: output.rows, fontSize: fontSize, isCurrent: session.current) {
+          session.statusMessage = "Copied"
+        }
+      case "http-status":
+        HttpStatusResultView(rows: output.rows, fontSize: fontSize, isCurrent: session.current) {
+          session.statusMessage = "Copied"
+        }
+      default:
+        ResultKeyValueTable(rows: output.rows, report: output.report, toolID: session.metadata.id, fontSize: fontSize, isCurrent: session.current) {
+          showCopyToast()
         }
       }
     } else if session.metadata.id == "text-diff" {
-      ScrollView([.vertical, .horizontal]) {
-        LazyVStack(alignment: .leading, spacing: 2) {
-          ForEach(Array(output.text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
-            Text(line).font(.system(size: fontSize, design: .monospaced)).textSelection(.enabled)
-              .foregroundStyle(line.hasPrefix("+ ") ? Color.green : line.hasPrefix("− ") ? Color.red : Color.primary)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }.padding(14)
-      }
+      TextDiffResultView(text: output.text, fontSize: fontSize)
+    } else if display == "text", ["hash", "hmac"].contains(session.metadata.id), !output.text.isEmpty,
+      !output.text.contains("\n"), output.text.count <= 256 {
+      DigestResultCardView(
+        text: output.text,
+        algorithm: session.optionValues["algorithm"] ?? "",
+        isCurrent: session.current,
+        onCopy: {
+          session.copyResult()
+          showCopyToast()
+        }
+      )
     } else {
       CodeEditor(text: .constant(output.text), editable: false, label: form.outputTitle,
         language: outputLanguage, status: resultStatus, state: viewState.outputEditor, contentID: session.completedRun)
     }
   }
-  private func rowTint(_ row: ResultRow, report: ResultReport?) -> Color {
-    if session.metadata.id == "contrast" {
-      return row.value == L10n.tr("Pass") ? .green : row.value == L10n.tr("Failed") ? .red : .secondary
+  private func showCopyToast() {
+    session.statusMessage = "Copied"
+    copyToastTask?.cancel()
+    withAnimation(StudioMotion.snappy(reduceMotion)) {
+      copyToastVisible = true
     }
-    if session.metadata.id == "jwt", row.label != L10n.tr("Signature") { return .secondary }
-    if report?.state == "failure" { return .red }
-    if row.label.hasPrefix("+ ") { return .green }
-    if row.label.hasPrefix("− ") { return .red }
-    if row.label.hasPrefix("~ ") { return .orange }
-    return .secondary
+    copyToastTask = Task {
+      try? await Task.sleep(for: .seconds(1.3))
+      guard !Task.isCancelled else { return }
+      withAnimation(StudioMotion.gentle(reduceMotion)) {
+        copyToastVisible = false
+      }
+    }
+  }
+  private var livePreviewContent: AnyView? {
+    let text = session.input.text
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if session.metadata.id == "text-case" && !text.isEmpty {
+      return AnyView(
+        LiveTextCaseGalleryView(
+          text: text,
+          activeMode: session.optionValues["mode"] ?? "camelCase",
+          onSelectMode: { mode in
+            if let field = T.fields.first(where: { $0.id == "mode" }) {
+              field.write(&session.options, mode)
+            }
+          },
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "text-stats" && !text.isEmpty {
+      return AnyView(
+        TextStatsDashboardView(
+          rows: liveTextStatsRows(for: text),
+          sourceText: text,
+          isCurrent: true,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "jwt" && !text.isEmpty {
+      let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+      if parts.count == 3,
+        let _ = try? Base64Codec.decode(String(parts[0]), urlSafe: true),
+        let _ = try? Base64Codec.decode(String(parts[1]), urlSafe: true) {
+        return AnyView(JwtLiveInspectorView(token: text, fontSize: fontSize, onCopied: showCopyToast))
+      }
+      return nil
+    } else if session.metadata.id == "number-base",
+      let radix = Int(session.optionValues["from"] ?? "10"),
+      let _ = Int64(trimmed, radix: radix) {
+      return AnyView(NumberBaseLiveCardsView(text: text, fromBase: radix, onCopied: showCopyToast))
+    } else if session.metadata.id == "color",
+      let _ = try? ColorValue.parse(text) {
+      return AnyView(ColorLiveFormatsView(text: text, onCopied: showCopyToast))
+    } else if ["base64", "url-codec"].contains(session.metadata.id), !text.isEmpty {
+      return AnyView(
+        CodecLivePreviewView(
+          toolID: session.metadata.id,
+          inputText: text,
+          optionValues: session.optionValues,
+          fontSize: fontSize,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "hash", !text.isEmpty {
+      return AnyView(
+        HashLiveMultiDigestView(
+          inputText: text,
+          selectedAlgorithm: session.optionValues["algorithm"] ?? "SHA-256",
+          uppercase: session.optionValues["uppercase"] == "true",
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "regex", !text.isEmpty, !(session.optionValues["pattern"] ?? "").isEmpty {
+      return AnyView(
+        RegexLivePreviewView(
+          text: text,
+          pattern: session.optionValues["pattern"] ?? "",
+          flags: session.optionValues["flags"] ?? "g",
+          operation: session.operation,
+          replacement: session.optionValues["replacement"] ?? "",
+          fontSize: fontSize,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "text-replace", !text.isEmpty, !(session.optionValues["search"] ?? "").isEmpty {
+      return AnyView(
+        FindReplaceLivePreviewView(
+          text: text,
+          search: session.optionValues["search"] ?? "",
+          replacement: session.optionValues["replacement"] ?? "",
+          isRegex: session.optionValues["regex"] == "true",
+          flags: session.optionValues["flags"] ?? "g",
+          fontSize: fontSize,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "contrast",
+      let fg = try? ColorValue.parse(text),
+      let bgHex = session.optionValues["background"],
+      let bg = try? ColorValue.parse(bgHex),
+      fg.a == 1, bg.a == 1 {
+      return AnyView(ContrastLiveMatrixView(foregroundHex: text, backgroundHex: bgHex, onCopied: showCopyToast))
+    } else if session.metadata.id == "timestamp", !trimmed.isEmpty,
+      let tz = TimeZone(identifier: session.optionValues["timezone"] ?? TimeZone.current.identifier),
+      (Double(trimmed)?.isFinite == true || Dates.parse(trimmed, timeZone: tz) != nil) {
+      return AnyView(
+        TimestampLiveResultView(
+          inputText: text,
+          unit: session.optionValues["unit"] ?? "seconds",
+          timezoneID: tz.identifier,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "url-parser", !trimmed.isEmpty, URLComponents(string: trimmed) != nil {
+      return AnyView(UrlLiveResultView(urlString: text, onCopied: showCopyToast))
+    } else if session.metadata.id == "unit-convert",
+      trimmed.range(of: "^[+-]?[0-9]+(?:\\.[0-9]+)?$", options: .regularExpression) != nil,
+      let fromUnit = session.optionValues["from"],
+      !fromUnit.isEmpty {
+      return AnyView(
+        UnitConvertLiveCardsView(
+          inputText: text,
+          fromUnit: fromUnit,
+          toUnit: session.optionValues["to"] ?? "B",
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "css-unit",
+      let d = Double(trimmed), d.isFinite {
+      return AnyView(
+        CssUnitLiveCardsView(
+          inputText: text,
+          fromUnit: session.optionValues["from"] ?? "px",
+          toUnit: session.optionValues["to"] ?? "rem",
+          optionValues: session.optionValues,
+          onCopied: showCopyToast
+        )
+      )
+    } else if session.metadata.id == "number-format",
+      trimmed.range(of: "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$", options: .regularExpression) != nil {
+      return AnyView(NumberFormatLiveCardView(inputText: text, optionValues: session.optionValues, onCopied: showCopyToast))
+    } else {
+      return nil
+    }
+  }
+  private func liveTextStatsRows(for text: String) -> [ResultRow] {
+    var lineCount = text.isEmpty ? 0 : 1
+    var previous: UInt32 = 0
+    for scalar in text.unicodeScalars {
+      switch scalar.value {
+      case 10: if previous != 13 { lineCount += 1 }
+      case 13, 0x85, 0x2028, 0x2029: lineCount += 1
+      default: break
+      }
+      previous = scalar.value
+    }
+    return [
+      ResultRow(L10n.tr("Graphemes"), String(text.count)),
+      ResultRow(L10n.tr("Unicode Code Points"), String(text.unicodeScalars.count)),
+      ResultRow(L10n.tr("UTF-16 Units"), String(text.utf16.count)),
+      ResultRow(L10n.tr("UTF-8 Bytes"), String(text.utf8.count)),
+      ResultRow(L10n.tr("Lines"), String(lineCount)),
+      ResultRow(L10n.tr("Words (Whitespace-Separated)"), String(text.split(whereSeparator: { $0.isWhitespace }).count)),
+    ]
   }
   private func detach(_ pane: DetachedWorkspacePane) { DetachedWorkspaceWindows.shared.open(session, pane: pane) }
 }

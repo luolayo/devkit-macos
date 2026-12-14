@@ -6,6 +6,9 @@ struct MainWindow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("showToolConfiguration") private var configurationVisible = true
   @AppStorage(FavoriteTools.key) private var favorites = FavoriteTools.defaults
+  @State private var homeCategory: ToolCategory? = nil
+  @State private var homeFavoritesOnly = false
+  @State private var homeQuery = ""
   /// Incremented to move keyboard focus into the sidebar search field.
   private var searchRequest: Int { workspace.searchRequest }
   private var active: ToolTab? { workspace.active }
@@ -38,15 +41,19 @@ struct MainWindow: View {
     .background(WindowCommandScope(actions: commandActions))
     .onChange(of: searchRequest) { _, _ in columns = .all }
   }
-  private var detail: some View {
+    private var detail: some View {
     GeometryReader { bounds in
       ZStack {
         if let tab = active {
           tab.view
             .frame(width: bounds.size.width, height: bounds.size.height)
             .id(tab.id)
-        } else { home }
-      }.frame(width: bounds.size.width, height: bounds.size.height).clipped()
+        } else {
+          home
+        }
+      }
+      .frame(width: bounds.size.width, height: bounds.size.height)
+      .clipped()
     }
     .background { Color(nsColor: .workspaceBase).ignoresSafeArea() }
     .navigationTitle(active?.metadata.name ?? L10n.tr("All Tools"))
@@ -113,50 +120,156 @@ struct MainWindow: View {
     workspace.commands
   }
   private var home: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 30) {
-        VStack(alignment: .leading, spacing: 8) {
-          Text(L10n.tr("Everyday tools, ready when you are.")).font(.title.weight(.semibold))
-          Text(L10n.tr("Encoding, data, text, and web assets in one native workspace.")).foregroundStyle(.secondary)
-          HStack(spacing: 14) {
-            Label(L10n.tr("Tools: \(ToolRegistry.all.count)"), systemImage: "square.grid.2x2")
-            Label(L10n.tr("Categories: \(ToolCategory.allCases.count)"), systemImage: "folder")
-            Label(L10n.tr("Local Processing"), systemImage: "lock.shield")
-          }.font(.caption).foregroundStyle(.secondary).padding(.top, 4)
-        }.padding(.top, 20)
-        if !favoriteTools.isEmpty {
-          homeSection(L10n.tr("Favorites"), symbol: "star.fill", tint: .yellow, tools: favoriteTools)
+    let trimmed = homeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    let visibleSections: [(String, String, Color, [ToolMetadata])] = {
+      if !trimmed.isEmpty {
+        let matched = ToolCatalogue.all.filter {
+          $0.searchText.localizedStandardContains(trimmed)
         }
-        ForEach(ToolCategory.allCases, id: \.self) { category in
-          homeSection(category.title, symbol: category.symbol, tint: category.tint,
-            tools: ToolCatalogue.byCategory[category] ?? [])
+        return [(L10n.tr("Search Results"), "magnifyingglass", .accentColor, matched)]
+      }
+      if homeFavoritesOnly {
+        return [(L10n.tr("Favorites"), "star.fill", .yellow, favoriteTools)]
+      }
+      if let category = homeCategory {
+        return [(category.title, category.symbol, category.tint, ToolCatalogue.byCategory[category] ?? [])]
+      }
+      var sections: [(String, String, Color, [ToolMetadata])] = []
+      if !favoriteTools.isEmpty {
+        sections.append((L10n.tr("Favorites"), "star.fill", .yellow, favoriteTools))
+      }
+      for category in ToolCategory.allCases {
+        sections.append((category.title, category.symbol, category.tint, ToolCatalogue.byCategory[category] ?? []))
+      }
+      return sections
+    }()
+
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 20) {
+        HStack(alignment: .center, spacing: 14) {
+          Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 40, height: 40)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(L10n.tr("Everyday tools, ready when you are.")).font(.title2.weight(.semibold))
+            Text(L10n.tr("Encoding, data, text, and web assets in one native workspace."))
+              .font(.callout).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 12)
+          HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+            TextField(L10n.tr("Search Tools"), text: $homeQuery)
+              .textFieldStyle(.plain)
+              .font(.system(size: 13))
+            if !homeQuery.isEmpty {
+              Button { homeQuery = "" } label: {
+                Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(.tertiary)
+              }.buttonStyle(.plain)
+            }
+          }
+          .padding(.horizontal, 11).padding(.vertical, 7)
+          .frame(width: 248)
+          .background(Color(nsColor: .workspaceCard), in: Capsule(style: .continuous))
+          .overlay {
+            Capsule(style: .continuous)
+              .strokeBorder(.primary.opacity(0.1), lineWidth: 0.75)
+          }
         }
-      }.padding(30).frame(maxWidth: 1180, alignment: .leading).frame(maxWidth: .infinity)
+        .padding(.bottom, 2)
+
+        if trimmed.isEmpty {
+          homeFilterBar
+        }
+
+        ForEach(Array(visibleSections.enumerated()), id: \.offset) { _, section in
+          if section.3.isEmpty && !trimmed.isEmpty {
+            ContentUnavailableView.search(text: trimmed)
+              .frame(maxWidth: .infinity)
+              .padding(.vertical, 48)
+          } else if !section.3.isEmpty {
+            homeSection(section.0, symbol: section.1, tint: section.2, tools: section.3)
+          }
+        }
+      }
+      .padding(22)
+      .frame(maxWidth: 1240, alignment: .leading)
+      .frame(maxWidth: .infinity)
+    }
+  }
+
+  private enum HomeFilterChoice: Hashable, Sendable {
+    case all
+    case favorites
+    case category(ToolCategory)
+  }
+
+  private var currentHomeFilter: HomeFilterChoice {
+    if homeFavoritesOnly { return .favorites }
+    if let category = homeCategory { return .category(category) }
+    return .all
+  }
+
+  private var homeFilterBar: some View {
+    var options: [SlidingPillOption<HomeFilterChoice>] = [
+      SlidingPillOption(id: .all, title: "\(L10n.tr("All Tools")) · \(ToolCatalogue.all.count)")
+    ]
+    if !favoriteTools.isEmpty {
+      options.append(
+        SlidingPillOption(
+          id: .favorites,
+          title: "\(L10n.tr("Favorites")) · \(favoriteTools.count)",
+          symbol: "star.fill",
+          tint: .yellow
+        )
+      )
+    }
+    for category in ToolCategory.allCases {
+      let count = ToolCatalogue.byCategory[category]?.count ?? 0
+      options.append(
+        SlidingPillOption(
+          id: .category(category),
+          title: "\(category.title) · \(count)",
+          symbol: category.symbol,
+          tint: category.tint
+        )
+      )
+    }
+    return SlidingPillBar(
+      options: options,
+      selection: currentHomeFilter,
+      scrollable: true
+    ) { selected in
+      switch selected {
+      case .all:
+        homeFavoritesOnly = false
+        homeCategory = nil
+      case .favorites:
+        homeFavoritesOnly = true
+        homeCategory = nil
+      case .category(let category):
+        homeFavoritesOnly = false
+        homeCategory = category
+      }
     }
   }
   private func homeSection(_ title: String, symbol: String, tint: Color, tools: [ToolMetadata]) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
-        ToolIconTile(symbol: symbol, tint: tint, size: 22)
-        Text(title).font(.headline)
+        Image(systemName: symbol).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(tint)
+        Text(title).font(.system(size: 13.5, weight: .semibold))
         CountBadge(count: tools.count)
       }
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10, alignment: .leading)],
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 10, alignment: .leading)],
         alignment: .leading, spacing: 10) {
         ForEach(tools) { item in
-          Button { open(item.id) } label: {
-            HStack(alignment: .top, spacing: 12) {
-              ToolIconTile(symbol: item.symbol, tint: item.category.tint, size: 32)
-              VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).font(.system(size: 13, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
-                Text(item.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                  .fixedSize(horizontal: false, vertical: true)
-              }
-              Spacer(minLength: 0)
-            }.padding(12).frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-          }.buttonStyle(HoverSurfaceButtonStyle(cornerRadius: 12, resting: 0.035, bordered: true))
-            .help(item.summary)
-            .contextMenu { Button(favoriteIDs.contains(item.id) ? L10n.tr("Remove from Favorites") : L10n.tr("Favorites")) { toggleFavorite(item.id) } }
+          HomeToolCard(
+            item: item,
+            isFavorite: favoriteIDs.contains(item.id),
+            open: { open(item.id) },
+            toggleFavorite: { toggleFavorite(item.id) }
+          )
         }
       }
     }
@@ -175,6 +288,7 @@ private struct ToolSidebar: View {
   /// The sidebar row last chosen, so a favourite stays highlighted where it was clicked
   /// even though the same tool also appears in its category.
   @State private var sidebarTag: String?
+  @State private var suppressNextSidebarScroll = false
   @State private var expandedCategories: Set<ToolCategory> = [.encoding]
   @AppStorage(FavoriteTools.key) private var favorites = FavoriteTools.defaults
   private var searchRequest: Int { workspace.searchRequest }
@@ -196,13 +310,19 @@ private struct ToolSidebar: View {
       return id
     }, set: { tag in
       sidebarTag = tag
-      if let tag { open(Self.toolID(tag)) }
+      if let tag {
+        suppressNextSidebarScroll = true
+        open(Self.toolID(tag))
+      }
     })
   }
   var body: some View {
     VStack(spacing: 0) {
       SidebarSearchField(text: $query, prompt: L10n.tr("Search Tools"), focusRequest: searchRequest) {
-        if let first = matches.first { open(first.id) }
+        if let first = matches.first {
+          suppressNextSidebarScroll = true
+          open(first.id)
+        }
       }.padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 8)
       ScrollViewReader { scroll in
         List(selection: sidebarSelection) {
@@ -245,23 +365,40 @@ private struct ToolSidebar: View {
         // A bar the list scrolls beneath: the hard edge effect separates the footer
         // from rows passing behind it instead of letting them show through the text.
         .safeAreaBar(edge: .bottom) {
-          HStack(spacing: 10) {
-            Button { workspace.showOverview() } label: { Label(L10n.tr("All Tools"), systemImage: "square.grid.2x2") }
-              .help(L10n.tr("All Tools"))
-            Text(L10n.tr("Tools: \(ToolRegistry.all.count)")).font(.callout).foregroundStyle(.secondary)
+          HStack(spacing: 8) {
+            Button { workspace.showOverview() } label: {
+              Label(L10n.tr("All Tools"), systemImage: "square.grid.2x2")
+                .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(PaneHeaderButtonStyle(highlighted: workspace.active == nil))
+            .help(L10n.tr("All Tools"))
             Spacer()
-            SettingsLink { Label(L10n.tr("Settings"), systemImage: "gearshape") }.help(L10n.tr("Settings"))
+            SettingsLink {
+              Label(L10n.tr("Settings"), systemImage: "gearshape")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(PaneHeaderButtonStyle())
+            .help(L10n.tr("Settings"))
           }
-          .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.large)
-          .padding(.horizontal, 16).padding(.vertical, 10)
+          .padding(.horizontal, 10).padding(.vertical, 8)
         }
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .onChange(of: workspace.navigation.selectedID) { _, _ in
+          if suppressNextSidebarScroll {
+            suppressNextSidebarScroll = false
+            return
+          }
           guard let metadata = workspace.active?.metadata else { return }
           // A favourite that was clicked stays in place; otherwise reveal the category row.
           if sidebarTag == Self.favoritePrefix + metadata.id { return }
-          expandedCategories.insert(metadata.category)
-          Task { @MainActor in await Task.yield(); scroll.scrollTo(metadata.id, anchor: .center) }
+          let needsExpand = !expandedCategories.contains(metadata.category)
+          if needsExpand { expandedCategories.insert(metadata.category) }
+          if needsExpand || !query.isEmpty {
+            Task { @MainActor in
+              await Task.yield()
+              scroll.scrollTo(metadata.id)
+            }
+          }
         }
       }
     }
@@ -270,11 +407,15 @@ private struct ToolSidebar: View {
   private func toolRow(_ item: ToolMetadata, tag: String? = nil) -> some View {
     // Names only; the description stays available as the row's tooltip.
     Label {
-      Text(item.name).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+      Text(item.name).font(.system(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
     } icon: {
-      ToolIconTile(symbol: item.symbol, tint: item.category.tint, size: 22)
+      Image(systemName: item.symbol)
+        .font(.system(size: 13, weight: .medium))
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(item.category.tint)
+        .frame(width: 20, alignment: .center)
     }
-    .padding(.vertical, 3)
+    .padding(.vertical, 2)
     .tag(tag ?? item.id).id(tag ?? item.id).help(item.name + "\n" + item.summary)
     .contextMenu { Button(favoriteIDs.contains(item.id) ? L10n.tr("Remove from Favorites") : L10n.tr("Favorites")) { toggleFavorite(item.id) } }
   }
@@ -394,6 +535,67 @@ private struct SidebarSearchField: NSViewRepresentable {
       guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
       parent.submit()
       return true
+    }
+  }
+}
+
+private struct HomeToolCard: View {
+  let item: ToolMetadata
+  let isFavorite: Bool
+  let open: () -> Void
+  let toggleFavorite: () -> Void
+  @State private var hovering = false
+  @Environment(\.colorScheme) private var colorScheme
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: WorkspaceMetrics.cornerRadius, style: .continuous)
+    ZStack(alignment: .topTrailing) {
+      Button(action: open) {
+        HStack(alignment: .top, spacing: 12) {
+          ToolIconTile(symbol: item.symbol, tint: item.category.tint, size: 34, emphasized: hovering)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(item.name)
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(.primary)
+              .lineLimit(1)
+              .padding(.trailing, 20)
+            Text(item.summary)
+              .font(.system(size: 11.5))
+              .foregroundStyle(.secondary)
+              .lineLimit(2)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+        .background(Color(nsColor: .workspaceCard), in: shape)
+        .overlay {
+          shape.strokeBorder(
+            hovering ? item.category.tint.opacity(0.45) : .primary.opacity(colorScheme == .dark ? 0.1 : 0.08),
+            lineWidth: 1
+          )
+        }
+      }
+      .buttonStyle(TactileCardButtonStyle(cornerRadius: WorkspaceMetrics.cornerRadius))
+      .help(item.summary)
+
+      if hovering || isFavorite {
+        Button(action: toggleFavorite) {
+          Image(systemName: isFavorite ? "star.fill" : "star")
+            .font(.system(size: 11))
+            .foregroundStyle(isFavorite ? Color.yellow : .secondary)
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: isFavorite)
+            .frame(width: 24, height: 24)
+        }
+        .buttonStyle(.plain)
+        .padding(6)
+        .help(isFavorite ? L10n.tr("Remove from Favorites") : L10n.tr("Add Current Tool to Favorites"))
+      }
+    }
+    .onHover { hovering = $0 }
+    .contextMenu {
+      Button(isFavorite ? L10n.tr("Remove from Favorites") : L10n.tr("Favorites")) { toggleFavorite() }
     }
   }
 }

@@ -86,10 +86,10 @@ struct CodeEditor: View {
             .menuStyle(.borderlessButton).fixedSize().help(L10n.tr("Syntax Highlighting Language"))
         }
         Text("UTF-8").foregroundStyle(.tertiary)
-      }.font(.system(size: 10)).foregroundStyle(.secondary)
-        .padding(.horizontal, 16).frame(height: 28)
-        .background(.primary.opacity(0.025))
-        .overlay(alignment: .top) { Divider().opacity(0.5) }
+      }.font(.system(size: 10.5)).foregroundStyle(.secondary)
+        .padding(.horizontal, 14).frame(height: WorkspaceMetrics.paneFooterHeight)
+        .background(Color(nsColor: .workspaceRibbon))
+        .overlay(alignment: .top) { Divider().opacity(0.55) }
     }.onChange(of: language) { _, _ in editorState.languageOverride = nil }
       .onChange(of: text) { _, value in
         if let expected = editorState.largeExpected, expected != value { editorState.clearLargeUndo() }

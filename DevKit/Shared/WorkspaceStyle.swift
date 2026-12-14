@@ -2,10 +2,12 @@ import DevKitCore
 import SwiftUI
 
 enum WorkspaceMetrics {
-  static let sidebarWidth: CGFloat = 232
-  static let inset: CGFloat = 12
-  static let paneGap: CGFloat = 12
-  static let cornerRadius: CGFloat = 16
+  static let sidebarWidth: CGFloat = 240
+  static let inset: CGFloat = 10
+  static let paneGap: CGFloat = 10
+  static let cornerRadius: CGFloat = 11
+  static let paneHeaderHeight: CGFloat = 36
+  static let paneFooterHeight: CGFloat = 26
 }
 
 enum WorkspaceMotion {
@@ -36,8 +38,8 @@ struct SidebarSectionHeader: View {
           .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12, height: 16)
           .opacity(hovering ? 1 : 0.5)
       }
-      .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-      .padding(.trailing, 10).frame(minHeight: 28).contentShape(Rectangle())
+      .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+      .padding(.trailing, 10).frame(minHeight: 26).contentShape(Rectangle())
     }
     .buttonStyle(.plain).padding(.top, 8).padding(.bottom, 2)
     .onHover { hovering = $0 }
@@ -131,23 +133,74 @@ private struct HoverSurface: View {
 }
 
 extension NSColor {
-  /// The window's base layer, beneath the floating sidebar and content panes.
+  /// Calm atmospheric base canvas beneath elevated Raycast/Craft cards.
   static let workspaceBase: NSColor = {
     NSColor(name: "workspaceBase") { appearance in
-      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .textBackgroundColor : .windowBackgroundColor
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.082, green: 0.086, blue: 0.098, alpha: 1)
+        : NSColor(srgbRed: 0.945, green: 0.950, blue: 0.962, alpha: 1)
     }
   }()
-  /// Elevated content panes: white on the light window grey, and a lighter
-  /// surface than the base in dark mode, as elevated dark surfaces are.
+  /// Workspace canvas matches base so elevated cards read with clear depth.
+  static let workspaceCanvas: NSColor = {
+    NSColor(name: "workspaceCanvas") { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.082, green: 0.086, blue: 0.098, alpha: 1)
+        : NSColor(srgbRed: 0.945, green: 0.950, blue: 0.962, alpha: 1)
+    }
+  }()
+  /// Pane header & footer surface.
+  static let workspaceRibbon: NSColor = {
+    NSColor(name: "workspaceRibbon") { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.158, green: 0.165, blue: 0.186, alpha: 1)
+        : NSColor(srgbRed: 0.980, green: 0.982, blue: 0.988, alpha: 1)
+    }
+  }()
+  /// Crisp elevated card surface.
   static let workspaceCard: NSColor = {
     NSColor(name: "workspaceCard") { appearance in
-      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.17, alpha: 1) : .textBackgroundColor
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.138, green: 0.144, blue: 0.162, alpha: 1)
+        : .white
+    }
+  }()
+  /// Surface for pane headers and footers.
+  static let workspaceHeaderTint: NSColor = {
+    NSColor(name: "workspaceHeaderTint") { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.158, green: 0.165, blue: 0.186, alpha: 1)
+        : NSColor(srgbRed: 0.980, green: 0.982, blue: 0.988, alpha: 1)
+    }
+  }()
+  /// Subtle surface for focal studio hero cards, chips, and nested code wells.
+  static let workspaceSubtleSurface: NSColor = {
+    NSColor(name: "workspaceSubtleSurface") { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        ? NSColor(srgbRed: 0.172, green: 0.180, blue: 0.204, alpha: 1)
+        : NSColor(srgbRed: 0.956, green: 0.960, blue: 0.972, alpha: 1)
     }
   }()
 }
 
-/// Lifts a content pane off the base layer. Content stays on an opaque surface;
-/// Liquid Glass is reserved for controls and navigation, not for text being edited.
+/// Flat hairline-bordered workbench strip with zero offscreen shadow overhead.
+private struct FlushWorkbenchRibbon: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    let dark = colorScheme == .dark
+    content
+      .background(Color(nsColor: .workspaceCard))
+      .clipShape(shape)
+      .overlay {
+        shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : dark ? 0.1 : 0.08), lineWidth: 1)
+          .allowsHitTesting(false)
+      }
+  }
+}
+
+/// Elevates a content pane cleanly via tonal contrast + hairline border (zero live shadow blur overhead).
 private struct FloatingPane: ViewModifier {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var contrast
@@ -158,12 +211,8 @@ private struct FloatingPane: ViewModifier {
       .background(Color(nsColor: .workspaceCard))
       .clipShape(shape)
       .overlay {
-        shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : dark ? 0.1 : 0.07), lineWidth: 1)
+        shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : dark ? 0.1 : 0.08), lineWidth: 1)
           .allowsHitTesting(false)
-      }
-      .background {
-        shape.fill(Color(nsColor: .workspaceCard))
-          .shadow(color: .black.opacity(dark ? 0.35 : 0.08), radius: dark ? 10 : 8, y: 2)
       }
   }
 }
@@ -202,7 +251,6 @@ private struct FloatingSidebarPanel: ViewModifier {
         }
         .clipShape(shape)
         .overlay { shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : 0.08), lineWidth: 1) }
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.14 : 0.05), radius: 5, y: 2)
         // Reach up beneath the toolbar so the traffic lights sit inside the panel.
         .padding(.top, inset).ignoresSafeArea(.container, edges: .top)
       }
@@ -212,6 +260,7 @@ private struct FloatingSidebarPanel: ViewModifier {
 }
 extension View {
   func floatingPane() -> some View { modifier(FloatingPane()) }
+  func flushWorkbenchRibbon() -> some View { modifier(FlushWorkbenchRibbon()) }
   func floatingSidebarPanel() -> some View { modifier(FloatingSidebarPanel()) }
 }
 
@@ -219,7 +268,48 @@ extension View {
   /// Every pane's action row shares one height and inset, so the editors below
   /// start on the same line in the comparison view.
   func paneActionRow() -> some View {
-    padding(.horizontal, 16).frame(height: 44)
+    padding(.horizontal, 14).frame(height: WorkspaceMetrics.paneHeaderHeight)
+  }
+}
+
+/// Quiet native desktop control style for pane header actions.
+struct PaneHeaderButtonStyle: ButtonStyle {
+  var highlighted = false
+  var destructive = false
+  func makeBody(configuration: Configuration) -> some View {
+    PaneHeaderButton(configuration: configuration, highlighted: highlighted, destructive: destructive)
+  }
+}
+private struct PaneHeaderButton: View {
+  let configuration: ButtonStyleConfiguration
+  let highlighted: Bool
+  let destructive: Bool
+  @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var hovering = false
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    configuration.label
+      .font(.system(size: 11.5, weight: .medium))
+      .foregroundStyle(foreground)
+      .padding(.horizontal, 7).padding(.vertical, 4)
+      .background(shape.fill(background))
+      .contentShape(shape)
+      .onHover { hovering = isEnabled && $0 }
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovering)
+  }
+  private var foreground: Color {
+    if !isEnabled { return .secondary.opacity(0.45) }
+    if highlighted { return .accentColor }
+    if destructive && hovering { return .red }
+    return hovering ? .primary : .secondary
+  }
+  private var background: Color {
+    if configuration.isPressed { return .primary.opacity(0.12) }
+    if highlighted { return .accentColor.opacity(hovering ? 0.16 : 0.12) }
+    if destructive && hovering { return .red.opacity(0.1) }
+    if hovering { return .primary.opacity(0.07) }
+    return .clear
   }
 }
 
@@ -227,37 +317,62 @@ extension View {
 struct PaneActions<Content: View>: View {
   var title: String = ""
   var role: WorkspacePane = .input
+  var symbol: String? = nil
   var format: String? = nil
   @ViewBuilder let content: () -> Content
+  private var resolvedSymbol: String {
+    symbol ?? (role == .output ? "doc.text" : role == .secondary ? "doc.on.doc" : "square.and.pencil")
+  }
   var body: some View {
     ViewThatFits(in: .horizontal) {
       row(compact: false).labelStyle(.titleAndIcon)
       row(compact: true).labelStyle(.iconOnly)
     }
-    // Content actions are lightweight controls. Glass belongs to the window
-    // toolbar; measuring two glass candidates here re-enters effect updates.
-    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+    .buttonStyle(PaneHeaderButtonStyle())
     .paneActionRow()
-    .overlay(alignment: .bottom) { Divider().opacity(0.55) }
+    .background(Color(nsColor: .workspaceRibbon))
+    .overlay(alignment: .bottom) { Divider().opacity(0.6) }
   }
   private func row(compact: Bool) -> some View {
-    HStack(spacing: 8) {
-      let tint: Color = role == .output ? .purple : role == .secondary ? .orange : .blue
-      ToolIconTile(symbol: role == .output ? "arrow.down.right" : "square.and.pencil", tint: tint, size: 22)
+    HStack(spacing: 6) {
+      Image(systemName: resolvedSymbol)
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(.secondary)
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
       Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
       if let format, !compact {
-        Text(format).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
-          .padding(.horizontal, 5).padding(.vertical, 3)
-          .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 4))
+        Text(format).font(.system(size: 9.5, weight: .medium, design: .monospaced)).foregroundStyle(.secondary)
+          .padding(.horizontal, 5).padding(.vertical, 2)
+          .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
           .fixedSize()
       }
       if role == .output {
-        Image(systemName: "lock").font(.system(size: 10)).foregroundStyle(.secondary)
+        Image(systemName: "lock").font(.system(size: 9.5)).foregroundStyle(.tertiary)
           .help(L10n.tr("Read-Only")).accessibilityLabel(L10n.tr("Read-Only"))
       }
-      Spacer(minLength: 8)
+      Spacer(minLength: 6)
       content().fixedSize()
     }
+  }
+}
+
+/// Consistent 28pt bottom status bar aligned across editor and non-editor result panes.
+struct PaneFooterBar<Leading: View, Trailing: View>: View {
+  @ViewBuilder var leading: () -> Leading
+  @ViewBuilder var trailing: () -> Trailing
+  var body: some View {
+    HStack(spacing: 8) {
+      leading()
+      Spacer(minLength: 8)
+      trailing()
+    }
+    .font(.system(size: 10.5))
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, 14)
+    .frame(height: WorkspaceMetrics.paneFooterHeight)
+    .background(Color(nsColor: .workspaceRibbon))
+    .overlay(alignment: .top) { Divider().opacity(0.55) }
   }
 }
 
@@ -297,12 +412,14 @@ struct WorkspaceEmptyState<Actions: View>: View {
   var tint: Color = .blue
   @ViewBuilder var actions: () -> Actions
   var body: some View {
-    VStack(spacing: 12) {
-      ToolIconTile(symbol: symbol, tint: tint, size: 44).padding(.bottom, 3).allowsHitTesting(false)
-      Text(title).font(.system(size: 14, weight: .medium)).allowsHitTesting(false)
-      Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).allowsHitTesting(false)
-      actions().font(.caption).buttonStyle(.bordered).buttonBorderShape(.capsule).tint(tint)
-    }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+    VStack(spacing: 10) {
+      ToolIconTile(symbol: symbol, tint: tint, size: 36).padding(.bottom, 2).allowsHitTesting(false)
+      Text(title).font(.system(size: 13.5, weight: .medium)).allowsHitTesting(false)
+      Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+        .multilineTextAlignment(.center).frame(maxWidth: 300).allowsHitTesting(false)
+      actions().font(.system(size: 12)).buttonStyle(.bordered).controlSize(.regular)
+        .padding(.top, 4)
+    }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 
@@ -400,13 +517,27 @@ struct WorkspacePaneDeck<Pane: View, Actions: View>: View {
   let roles: [WorkspacePane]
   let visible: [WorkspacePane]
   var titles: [WorkspacePane: String] = [:]
+  var symbols: [WorkspacePane: String] = [:]
   var formats: [WorkspacePane: String] = [:]
+  var initialFraction: CGFloat = 0.5
   @ViewBuilder let actions: (WorkspacePane) -> Actions
   @ViewBuilder let pane: (WorkspacePane) -> Pane
-  @State private var fraction: CGFloat = 0.5
+  @State private var fraction: CGFloat
   @State private var dragStart: CGFloat?
   @State private var hovering = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  init(
+    roles: [WorkspacePane], visible: [WorkspacePane],
+    titles: [WorkspacePane: String] = [:], symbols: [WorkspacePane: String] = [:],
+    formats: [WorkspacePane: String] = [:], initialFraction: CGFloat = 0.5,
+    @ViewBuilder actions: @escaping (WorkspacePane) -> Actions,
+    @ViewBuilder pane: @escaping (WorkspacePane) -> Pane
+  ) {
+    self.roles = roles; self.visible = visible; self.titles = titles; self.symbols = symbols
+    self.formats = formats; self.initialFraction = initialFraction
+    self.actions = actions; self.pane = pane
+    _fraction = State(initialValue: initialFraction)
+  }
   var body: some View {
     GeometryReader { bounds in
       let split = visible.count == 2
@@ -418,7 +549,7 @@ struct WorkspacePaneDeck<Pane: View, Actions: View>: View {
         ForEach(visible) { role in
           let second = split && visible.last == role
           VStack(alignment: .leading, spacing: 0) {
-            PaneActions(title: titles[role] ?? role.rawValue, role: role, format: formats[role]) { actions(role) }
+            PaneActions(title: titles[role] ?? role.rawValue, role: role, symbol: symbols[role], format: formats[role]) { actions(role) }
             pane(role).frame(maxWidth: .infinity, maxHeight: .infinity)
           }
             .frame(
@@ -432,8 +563,9 @@ struct WorkspacePaneDeck<Pane: View, Actions: View>: View {
         if split {
           Rectangle().fill(.clear).frame(width: gap, height: bounds.size.height)
             .overlay {
-              // The gap between floating panes is the divider; only a grip remains.
-              Capsule().fill(.secondary.opacity(hovering ? 0.55 : 0.25)).frame(width: 3, height: 24)
+              Capsule()
+                .fill(hovering || dragStart != nil ? Color.accentColor.opacity(0.85) : .secondary.opacity(0.24))
+                .frame(width: 3.5, height: hovering || dragStart != nil ? 44 : 28)
             }
             .contentShape(Rectangle()).offset(x: left)
             .onHover { inside in
@@ -449,7 +581,7 @@ struct WorkspacePaneDeck<Pane: View, Actions: View>: View {
               }.onEnded { _ in dragStart = nil }
             )
             .onTapGesture(count: 2) {
-              withAnimation(WorkspaceMotion.layout(reduceMotion: reduceMotion)) { fraction = 0.5 }
+              withAnimation(WorkspaceMotion.layout(reduceMotion: reduceMotion)) { fraction = initialFraction }
             }
             .accessibilityLabel(L10n.tr("Adjust comparison pane widths"))
             .accessibilityAdjustableAction { direction in
@@ -458,7 +590,6 @@ struct WorkspacePaneDeck<Pane: View, Actions: View>: View {
               }
             }
         }
-      // Pane shadows may extend outside the deck.
       }.frame(width: bounds.size.width, height: bounds.size.height, alignment: .topLeading)
         .animation(WorkspaceMotion.layout(reduceMotion: reduceMotion), value: visible)
     }

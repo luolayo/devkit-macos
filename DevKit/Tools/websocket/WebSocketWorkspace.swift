@@ -128,44 +128,86 @@ struct WebSocketWorkspace: View {
   @Bindable var bridge: WorkspaceBridge
   @Bindable var model: SocketSession
   @State private var pane = "send"
+  @State private var copiedMessageID: UUID?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
-    VStack(spacing: 12) {
-      HStack {
-        TextField(L10n.tr("wss:// or ws:// URL"), text: $model.url).textFieldStyle(.roundedBorder).disabled(
-          model.connected || model.connecting)
-        Button { model.send() } label: { Label(L10n.tr("Send Message"), systemImage: "paperplane") }
-          .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(!model.connected)
-        Menu {
-          Button(L10n.tr("Copy All Messages")) { copy() }
-          Button(L10n.tr("Clear Messages")) { model.clear() }
-        } label: { Label(L10n.tr("More"), systemImage: "ellipsis") }.labelStyle(.iconOnly).menuStyle(.button)
-          .buttonStyle(.bordered).buttonBorderShape(.capsule).fixedSize().help(L10n.tr("More Actions"))
-      }.padding(.bottom, 8)
+    VStack(spacing: WorkspaceMetrics.paneGap) {
+      HStack(spacing: 10) {
+        HStack(spacing: 6) {
+          Image(systemName: "circle.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(model.connected ? Color.green : model.connecting ? Color.orange : Color.secondary.opacity(0.4))
+            .symbolEffect(.pulse, isActive: (model.connected || model.connecting) && !reduceMotion)
+          Text(model.status)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(model.connected ? Color.green : model.connecting ? Color.orange : .secondary)
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(Color(nsColor: .workspaceSubtleSurface), in: Capsule())
+        .animation(StudioMotion.snappy(reduceMotion), value: model.connected)
+        .animation(StudioMotion.snappy(reduceMotion), value: model.connecting)
+
+        TextField(L10n.tr("wss:// or ws:// URL"), text: $model.url)
+          .textFieldStyle(.plain)
+          .font(.system(size: 13, weight: .medium, design: .monospaced))
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(Color(nsColor: .workspaceSubtleSurface), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+          .disabled(model.connected || model.connecting)
+
+        Button { model.send() } label: { Label(L10n.tr("Send Message"), systemImage: "paperplane.fill") }
+          .buttonStyle(.borderedProminent)
+          .disabled(!model.connected)
+      }
+      .padding(.horizontal, 12).padding(.vertical, 8)
+      .flushWorkbenchRibbon()
+
       GeometryReader { bounds in
         let split = bounds.size.width >= 720
         VStack(spacing: 8) {
           if !split {
-            WorkspaceSegments(items: [(L10n.tr("Send"), "send"), (L10n.tr("Messages (\(model.messages.count))"), "messages")], selection: $pane)
+            SlidingPillBar(
+              options: [
+                SlidingPillOption(id: "send", title: L10n.tr("Send"), symbol: "paperplane", tint: .cyan),
+                SlidingPillOption(id: "messages", title: L10n.tr("Messages (\(model.messages.count))"), symbol: "bubble.left.and.bubble.right", tint: .cyan),
+              ],
+              selection: $pane,
+              compact: true
+            )
           }
           WorkspacePaneDeck(roles: [.input, .output],
             visible: split ? [.input, .output] : [pane == "send" ? .input : .output],
-            titles: [.input: L10n.tr("Send Message"), .output: L10n.tr("Session Messages")], actions: { _ in EmptyView() }) { role in
+            titles: [.input: L10n.tr("Send Message"), .output: L10n.tr("Session Messages")],
+            symbols: [.input: "paperplane", .output: "bubble.left.and.bubble.right"],
+            initialFraction: 0.44,
+            actions: { role in
+              if role == .output {
+                Button { copy() } label: { Label(L10n.tr("Copy"), systemImage: "doc.on.doc") }
+                  .disabled(model.messages.isEmpty)
+                  .help(L10n.tr("Copy All Messages"))
+                ToolPaneDivider()
+                Button { model.clear() } label: { Label(L10n.tr("Clear Messages"), systemImage: "trash") }
+                  .labelStyle(.iconOnly)
+                  .buttonStyle(PaneHeaderButtonStyle(destructive: true))
+                  .disabled(model.messages.isEmpty)
+                  .help(L10n.tr("Clear Messages"))
+              }
+            }) { role in
             if role == .input { sendPane } else { messagesPane }
           }
         }.animation(WorkspaceMotion.layout(reduceMotion: reduceMotion), value: split)
       }
-      HStack {
-        Text(model.status)
-        Spacer()
-        Text(L10n.tr("Messages: \(model.messages.count)"))
-      }.font(.caption).foregroundStyle(.secondary)
       if let error = model.error {
-        Text(error).font(.callout).foregroundStyle(.orange).padding(14).frame(
-          maxWidth: .infinity, alignment: .leading)
+        Text(error)
+          .font(.callout)
+          .foregroundStyle(.orange)
+          .padding(12)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
       }
     }
-    .padding(WorkspaceMetrics.inset).background(Color(nsColor: .workspaceBase))
+    .padding(WorkspaceMetrics.inset)
+    .background(Color(nsColor: .workspaceBase))
     .animation(WorkspaceMotion.layout(reduceMotion: reduceMotion), value: model.error != nil)
     .onChange(of: bridge.runRequest) { toggle() }
     .onChange(of: bridge.copyRequest) { copy() }
@@ -181,26 +223,59 @@ struct WebSocketWorkspace: View {
   private var messagesPane: some View {
     VStack(spacing: 0) {
       if model.messages.isEmpty {
-        ContentUnavailableView(
-          L10n.tr("Waiting for Messages"), systemImage: "network", description: Text(L10n.tr("Connect and send text manually. Results stay in this tab."))
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        WorkspaceEmptyState(
+          title: L10n.tr("Waiting for Messages"),
+          detail: L10n.tr("Connect and send text manually. Results stay in this tab."),
+          symbol: "network",
+          tint: .cyan
+        ) { EmptyView() }
       } else {
-        List(model.messages) { message in
-          Button {
-            if Clipboard.copy(message.text) { model.setStatus("Message Copied") }
-          } label: {
-            VStack(alignment: .leading, spacing: 7) {
-              HStack {
-                Text(message.direction)
-                Spacer()
-                Text(message.time, style: .time)
-              }.font(.caption).foregroundStyle(.secondary)
-              HighlightedText(text: String(message.text.prefix(5000)))
-                .lineLimit(12)
-            }.padding(.vertical, 6)
-          }.buttonStyle(.plain).help(L10n.tr("Click to copy the full message"))
-        }.listStyle(.plain).scrollContentBackground(.hidden)
+        ScrollView {
+          LazyVStack(spacing: 0) {
+            ForEach(model.messages) { message in
+              let isSend = message.directionKey == "Send"
+              let copied = copiedMessageID == message.id
+              Button {
+                if Clipboard.copy(message.text) {
+                  model.setStatus("Message Copied")
+                  copiedMessageID = message.id
+                }
+              } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack(spacing: 8) {
+                    Label(message.direction, systemImage: isSend ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                      .font(.system(size: 11, weight: .semibold))
+                      .foregroundStyle(isSend ? Color.blue : Color.green)
+                    Spacer()
+                    if copied {
+                      Label(L10n.tr("Copied"), systemImage: "checkmark")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.green)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                    Text(message.time, style: .time)
+                      .font(.system(size: 10.5, design: .monospaced))
+                      .foregroundStyle(.tertiary)
+                  }
+                  HighlightedText(text: String(message.text.prefix(5000)))
+                    .lineLimit(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .help(L10n.tr("Click to copy the full message"))
+              Divider().opacity(0.45)
+            }
+          }
+          .animation(StudioMotion.spring(reduceMotion), value: model.messages.count)
+        }
+      }
+      PaneFooterBar {
+        Text(model.status).lineLimit(1)
+      } trailing: {
+        Text(L10n.tr("Messages: \(model.messages.count)")).monospacedDigit()
       }
     }.frame(minWidth: 250, maxWidth: .infinity, maxHeight: .infinity)
   }

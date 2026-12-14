@@ -33,9 +33,9 @@ struct ToolFormRow<Content: View>: View {
   let title: String
   @ViewBuilder var content: () -> Content
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      Text(title).font(.callout).foregroundStyle(.secondary)
-        .frame(width: 92, alignment: .leading).padding(.top, 4)
+    HStack(alignment: .center, spacing: 12) {
+      Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
+        .frame(width: 112, alignment: .leading)
       content().frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -284,30 +284,86 @@ struct KeyValueEditor: View {
   @State private var sourceRows: [Entry] = []
   @State private var error: LocalizedMessage?
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      ForEach($rows) { $row in
-        HStack(alignment: .center, spacing: 8) {
-          TextField(kind == .headers ? L10n.tr("Header Name") : L10n.tr("Name"), text: $row.name)
-            .accessibilityLabel(kind == .headers ? L10n.tr("Header Name") : L10n.tr("Field Name"))
-          if kind == .template {
-            Picker(L10n.tr("Field Type"), selection: $row.value) {
-              ForEach(["index", "name", "email", "boolean", "integer", "uuid"], id: \.self) { type in
-                Text(ToolOptionLabels.title(type)).tag(type)
-              }
-            }.labelsHidden()
-          } else {
-            TextField(L10n.tr("Value"), text: $row.value).disabled(!row.hasValue)
-              .accessibilityLabel(kind == .headers ? L10n.tr("Header Value") : L10n.tr("Parameter Value"))
-          }
-          if kind == .query { Toggle(L10n.tr("Has a value"), isOn: $row.hasValue).toggleStyle(.checkbox).fixedSize() }
-          Button { rows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
-            .buttonStyle(.plain).accessibilityLabel(L10n.tr("Delete This Row"))
-        }.textFieldStyle(.roundedBorder)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Text(kind == .headers ? L10n.tr("Header Name") : kind == .template ? L10n.tr("Field Name") : L10n.tr("Name"))
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Text(kind == .headers ? L10n.tr("Header Value") : kind == .template ? L10n.tr("Field Type") : L10n.tr("Value"))
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if kind == .query {
+          Spacer().frame(width: 56)
+        }
+        Spacer().frame(width: 24)
       }
-      Button { rows.append(Entry(value: kind == .template ? "name" : "")) } label: {
-        Label(kind == .headers ? L10n.tr("Add Header") : L10n.tr("Add Field"), systemImage: "plus")
-      }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-      if let error { Text(L10n.tr(error)).font(.caption).foregroundStyle(.orange) }
+      .font(.system(size: 10.5, weight: .semibold))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 12).padding(.vertical, 7)
+      .background(Color(nsColor: .workspaceRibbon))
+      .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+
+      if rows.isEmpty {
+        HStack {
+          Text(kind == .headers ? L10n.tr("No headers configured") : L10n.tr("No fields added"))
+            .font(.system(size: 12))
+            .foregroundStyle(.tertiary)
+          Spacer()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 16)
+        .background(Color(nsColor: .workspaceCanvas))
+      } else {
+        VStack(spacing: 0) {
+          ForEach($rows) { $row in
+            HStack(alignment: .center, spacing: 8) {
+              TextField(kind == .headers ? L10n.tr("Header Name") : L10n.tr("Name"), text: $row.name)
+                .accessibilityLabel(kind == .headers ? L10n.tr("Header Name") : L10n.tr("Field Name"))
+              if kind == .template {
+                Picker(L10n.tr("Field Type"), selection: $row.value) {
+                  ForEach(["index", "name", "email", "boolean", "integer", "uuid"], id: \.self) { type in
+                    Text(ToolOptionLabels.title(type)).tag(type)
+                  }
+                }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+              } else {
+                TextField(L10n.tr("Value"), text: $row.value).disabled(!row.hasValue)
+                  .accessibilityLabel(kind == .headers ? L10n.tr("Header Value") : L10n.tr("Parameter Value"))
+              }
+              if kind == .query {
+                Toggle(L10n.tr("Has a value"), isOn: $row.hasValue).toggleStyle(.checkbox).fixedSize()
+              }
+              Button { rows.removeAll { $0.id == row.id } } label: {
+                Image(systemName: "minus.circle")
+                  .foregroundStyle(.secondary)
+                  .frame(width: 22, height: 22)
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel(L10n.tr("Delete This Row"))
+            }
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 12, design: .monospaced))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color(nsColor: .workspaceCanvas))
+            Divider().opacity(0.45)
+          }
+        }
+      }
+
+      HStack {
+        Button { rows.append(Entry(value: kind == .template ? "name" : "")) } label: {
+          Label(kind == .headers ? L10n.tr("Add Header") : L10n.tr("Add Field"), systemImage: "plus")
+        }
+        .buttonStyle(PaneHeaderButtonStyle())
+        Spacer()
+        if let error {
+          Text(L10n.tr(error)).font(.caption).foregroundStyle(.orange)
+        }
+      }
+      .padding(.horizontal, 8).padding(.vertical, 6)
+      .background(Color(nsColor: .workspaceRibbon))
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .strokeBorder(.primary.opacity(0.1), lineWidth: 0.75)
+        .allowsHitTesting(false)
     }
     .onAppear { read() }
     .onChange(of: text) { _, value in if value != serialized { read() } }
@@ -355,7 +411,7 @@ struct ToolParameterFields<Options: ToolOptions>: View {
     return TimeZone(identifier: identifier) ?? .current
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
       ForEach(fields) { field in fieldView(field) }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }

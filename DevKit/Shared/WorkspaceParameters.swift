@@ -49,8 +49,9 @@ struct WorkspaceParameterBar<T: ToolModule>: View {
       }
     }
     .font(.system(size: 12)).controlSize(.small)
-    .padding(.horizontal, 12).padding(.vertical, 4)
+    .padding(.horizontal, 14).padding(.vertical, 6)
     .frame(maxWidth: .infinity, alignment: .leading)
+    .flushWorkbenchRibbon()
     .accessibilityElement(children: .contain).accessibilityLabel(L10n.tr("Tool Parameters"))
     .animation(WorkspaceMotion.layout(reduceMotion: reduceMotion), value: layout.rows.count)
   }
@@ -183,7 +184,7 @@ struct OverflowParameterButton<T: ToolModule>: View {
             .background(.blue.opacity(0.12), in: Capsule()).foregroundStyle(.blue)
         }
       }
-    }.buttonStyle(.bordered).buttonBorderShape(.capsule).fixedSize().help(title).accessibilityLabel(title)
+    }.buttonStyle(PaneHeaderButtonStyle(highlighted: changedCount > 0)).fixedSize().help(title).accessibilityLabel(title)
       .popover(isPresented: $presented, arrowEdge: .bottom) {
         VStack(alignment: .leading, spacing: 14) {
           HStack {
